@@ -13,8 +13,13 @@ enum
     PROJECTILE_SPEED = 10,
     PROJECTILE_WIDTH = 4,
     PROJECTILE_HEIGHT = 14,
-    MAX_ENEMIES = 6,
-    ENEMY_BASE_SPEED = 2
+    MAX_ENEMIES = 4,
+    ENEMY_BASE_SPEED = 1,
+    GRAVITY = 1,
+    BOUNCE_SPEED = -13,
+    MENU_PLAY = 0,
+    MENU_RULES = 1,
+    MENU_QUIT = 2
 };
 
 typedef struct
@@ -39,9 +44,17 @@ typedef struct
     int width;
     int height;
     int dx;
-    int step_timer;
+    int dy;
+    int bounce_count;
     int active;
 } Enemy;
+
+typedef enum
+{
+    STATE_MENU,
+    STATE_RULES,
+    STATE_PLAYING
+} GameState;
 
 static void initialisation_allegro(void)
 {
@@ -101,6 +114,11 @@ static void draw_background(BITMAP *buffer, const Star stars[STAR_COUNT], BITMAP
         rectfill(buffer, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT / 3, makecol(10, 10, 35));
     }
 
+    if (stars == NULL)
+    {
+        return;
+    }
+
     for (i = 0; i < STAR_COUNT; ++i)
     {
         putpixel(buffer, stars[i].x, stars[i].y,
@@ -142,12 +160,13 @@ static void init_enemies(Enemy enemies[MAX_ENEMIES])
 
     for (i = 0; i < MAX_ENEMIES; ++i)
     {
-        enemies[i].width = 48;
-        enemies[i].height = 26;
-        enemies[i].x = 80 + i * 110;
+        enemies[i].width = 34 + rand() % 22;
+        enemies[i].height = enemies[i].width;
+        enemies[i].x = 120 + i * 140;
         enemies[i].y = 70 + (i % 2) * 50;
         enemies[i].dx = (rand() % 2 == 0) ? ENEMY_BASE_SPEED : -ENEMY_BASE_SPEED;
-        enemies[i].step_timer = 20 + rand() % 40;
+        enemies[i].dy = 1 + rand() % 2;
+        enemies[i].bounce_count = 0;
         enemies[i].active = 1;
     }
 }
@@ -188,6 +207,8 @@ static void update_projectiles(Projectile projectiles[MAX_PROJECTILES])
 static void update_enemies(Enemy enemies[MAX_ENEMIES])
 {
     int i;
+    int max_x;
+    int max_y;
 
     for (i = 0; i < MAX_ENEMIES; ++i)
     {
@@ -196,28 +217,52 @@ static void update_enemies(Enemy enemies[MAX_ENEMIES])
             continue;
         }
 
-        enemies[i].x += enemies[i].dx;
-        enemies[i].step_timer--;
+        max_x = SCREEN_WIDTH - enemies[i].width;
+        max_y = SCREEN_HEIGHT - enemies[i].height;
 
-        if (enemies[i].x <= 0 || enemies[i].x + enemies[i].width >= SCREEN_WIDTH)
+        enemies[i].x += enemies[i].dx;
+        enemies[i].y += enemies[i].dy;
+        enemies[i].dy += GRAVITY;
+
+        if (enemies[i].x <= 0)
         {
-            enemies[i].dx = -enemies[i].dx;
-            enemies[i].y += 12;
+            enemies[i].x = 0;
+            enemies[i].dx = 1 + rand() % 2;
+        }
+        else if (enemies[i].x >= max_x)
+        {
+            enemies[i].x = max_x;
+            enemies[i].dx = -(1 + rand() % 2);
         }
 
-        if (enemies[i].step_timer <= 0)
+        if (enemies[i].y >= max_y)
+        {
+            enemies[i].y = max_y;
+            enemies[i].bounce_count++;
+            if (enemies[i].bounce_count >= 3)
+            {
+                enemies[i].active = 0;
+                continue;
+            }
+            enemies[i].dy = BOUNCE_SPEED - (rand() % 3);
+        }
+
+        if (enemies[i].y <= 0)
+        {
+            enemies[i].y = 0;
+            if (enemies[i].dy < 0)
+            {
+                enemies[i].dy = -enemies[i].dy;
+            }
+        }
+
+        if (rand() % 80 == 0)
         {
             enemies[i].dx = (rand() % 5) - 2;
             if (enemies[i].dx == 0)
             {
                 enemies[i].dx = (rand() % 2 == 0) ? ENEMY_BASE_SPEED : -ENEMY_BASE_SPEED;
             }
-            enemies[i].step_timer = 20 + rand() % 40;
-        }
-
-        if (enemies[i].y > SCREEN_HEIGHT / 2)
-        {
-            enemies[i].y = 60 + rand() % 80;
         }
     }
 }
@@ -248,16 +293,12 @@ static void draw_projectiles(BITMAP *buffer, const Projectile projectiles[MAX_PR
 
 static void draw_enemy(BITMAP *buffer, int enemy_x, int enemy_y, int enemy_width, int enemy_height)
 {
-    rectfill(buffer, enemy_x + 12, enemy_y + 6, enemy_x + enemy_width - 12, enemy_y + enemy_height - 4,
-             makecol(80, 220, 120));
-    triangle(buffer, enemy_x, enemy_y + enemy_height / 2, enemy_x + 16, enemy_y + 8,
-             enemy_x + 16, enemy_y + enemy_height - 8, makecol(110, 255, 150));
-    triangle(buffer, enemy_x + enemy_width, enemy_y + enemy_height / 2, enemy_x + enemy_width - 16, enemy_y + 8,
-             enemy_x + enemy_width - 16, enemy_y + enemy_height - 8, makecol(110, 255, 150));
-    rectfill(buffer, enemy_x + enemy_width / 2 - 4, enemy_y, enemy_x + enemy_width / 2 + 4, enemy_y + enemy_height,
-             makecol(180, 255, 200));
-    circlefill(buffer, enemy_x + 14, enemy_y + enemy_height / 2, 3, makecol(255, 70, 70));
-    circlefill(buffer, enemy_x + enemy_width - 14, enemy_y + enemy_height / 2, 3, makecol(255, 70, 70));
+    int radius;
+
+    radius = enemy_width / 2;
+    circlefill(buffer, enemy_x + radius, enemy_y + radius, radius, makecol(90, 200, 255));
+    circle(buffer, enemy_x + radius, enemy_y + radius, radius, makecol(220, 250, 255));
+    circlefill(buffer, enemy_x + radius - radius / 3, enemy_y + radius - radius / 3, radius / 4, makecol(255, 255, 255));
 }
 
 static void draw_enemies(BITMAP *buffer, const Enemy enemies[MAX_ENEMIES])
@@ -273,6 +314,133 @@ static void draw_enemies(BITMAP *buffer, const Enemy enemies[MAX_ENEMIES])
     }
 }
 
+static int rectangles_overlap(int x1, int y1, int w1, int h1, int x2, int y2, int w2, int h2)
+{
+    return x1 < x2 + w2 && x1 + w1 > x2 && y1 < y2 + h2 && y1 + h1 > y2;
+}
+
+static void handle_projectile_enemy_collisions(Projectile projectiles[MAX_PROJECTILES], Enemy enemies[MAX_ENEMIES])
+{
+    int i;
+    int j;
+
+    for (i = 0; i < MAX_PROJECTILES; ++i)
+    {
+        if (!projectiles[i].active)
+        {
+            continue;
+        }
+
+        for (j = 0; j < MAX_ENEMIES; ++j)
+        {
+            if (!enemies[j].active)
+            {
+                continue;
+            }
+
+            if (rectangles_overlap(projectiles[i].x, projectiles[i].y, PROJECTILE_WIDTH, PROJECTILE_HEIGHT,
+                                   enemies[j].x, enemies[j].y, enemies[j].width, enemies[j].height))
+            {
+                projectiles[i].active = 0;
+                enemies[j].active = 0;
+                break;
+            }
+        }
+    }
+}
+
+static int player_hit_by_enemy(int ship_x, int ship_y, int ship_width, int ship_height, const Enemy enemies[MAX_ENEMIES])
+{
+    int i;
+
+    for (i = 0; i < MAX_ENEMIES; ++i)
+    {
+        if (!enemies[i].active)
+        {
+            continue;
+        }
+
+        if (rectangles_overlap(ship_x, ship_y, ship_width, ship_height,
+                               enemies[i].x, enemies[i].y, enemies[i].width, enemies[i].height))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int count_active_enemies(const Enemy enemies[MAX_ENEMIES])
+{
+    int i;
+    int count;
+
+    count = 0;
+    for (i = 0; i < MAX_ENEMIES; ++i)
+    {
+        if (enemies[i].active)
+        {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+static void reset_game(Projectile projectiles[MAX_PROJECTILES], Enemy enemies[MAX_ENEMIES],
+                       int *ship_x, int *ship_y, int ship_width,
+                       int *previous_space_state, int *game_over, int *game_won)
+{
+    *ship_x = (SCREEN_WIDTH - ship_width) / 2;
+    *ship_y = SCREEN_HEIGHT - 90;
+    *previous_space_state = 0;
+    *game_over = 0;
+    *game_won = 0;
+    init_projectiles(projectiles);
+    init_enemies(enemies);
+}
+
+static void draw_menu(BITMAP *buffer, const Star stars[STAR_COUNT], int selected_option)
+{
+    int title_color;
+    int normal_color;
+    int selected_color;
+
+    title_color = makecol(255, 230, 120);
+    normal_color = makecol(220, 220, 220);
+    selected_color = makecol(120, 255, 180);
+
+    draw_background(buffer, stars, NULL);
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 120, title_color, -1, "SUPER-BULLE");
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 180, normal_color, -1, "Choisis une option avec haut/bas");
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 220,
+                         selected_option == MENU_PLAY ? selected_color : normal_color, -1, "Jouer");
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 250,
+                         selected_option == MENU_RULES ? selected_color : normal_color, -1, "Regles");
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 280,
+                         selected_option == MENU_QUIT ? selected_color : normal_color, -1, "Quitter");
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 340, normal_color, -1,
+                         "Dans le jeu : gauche/droite pour bouger, espace pour tirer");
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 370, normal_color, -1,
+                         "Entree pour valider");
+}
+
+static void draw_rules(BITMAP *buffer, const Star stars[STAR_COUNT])
+{
+    int text_color;
+
+    text_color = makecol(220, 220, 220);
+    draw_background(buffer, stars, NULL);
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 110, makecol(255, 230, 120), -1, "REGLES");
+    textprintf_ex(buffer, font, 120, 180, text_color, -1, "- Deplace le vaisseau avec les fleches gauche/droite");
+    textprintf_ex(buffer, font, 120, 210, text_color, -1, "- Appuie sur espace pour tirer");
+    textprintf_ex(buffer, font, 120, 240, text_color, -1, "- Les projectiles detruisent les bulles");
+    textprintf_ex(buffer, font, 120, 270, text_color, -1, "- Si une bulle touche le joueur, la partie est perdue");
+    textprintf_ex(buffer, font, 120, 300, text_color, -1, "- Chaque bulle disparait apres 3 rebonds au sol");
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 380, text_color, -1,
+                         "Entree ou Echap pour revenir au menu");
+}
+
 void run_game(void)
 {
     BITMAP *buffer;
@@ -284,7 +452,16 @@ void run_game(void)
     int ship_x;
     int ship_y;
     int ship_width;
+    int ship_height;
+    int menu_selection;
     int previous_space_state;
+    int previous_up_state;
+    int previous_down_state;
+    int previous_enter_state;
+    int game_over;
+    int game_won;
+    int done;
+    GameState state;
 
     srand((unsigned int) time(NULL));
     initialisation_allegro();
@@ -301,50 +478,168 @@ void run_game(void)
     }
 
     ship_width = ship != NULL ? ship->w : 60;
+    ship_height = ship != NULL ? ship->h : 38;
     ship_x = (SCREEN_WIDTH - ship_width) / 2;
     ship_y = SCREEN_HEIGHT - 90;
+    menu_selection = MENU_PLAY;
     previous_space_state = 0;
+    previous_up_state = 0;
+    previous_down_state = 0;
+    previous_enter_state = 0;
+    game_over = 0;
+    game_won = 0;
+    done = 0;
+    state = STATE_MENU;
 
     init_stars(stars);
     init_projectiles(projectiles);
     init_enemies(enemies);
 
-    while (!key[KEY_ESC])
+    while (!done)
     {
-        if (key[KEY_LEFT])
+        if (state == STATE_MENU)
         {
-            ship_x -= SHIP_SPEED;
+            if (key[KEY_UP] && !previous_up_state)
+            {
+                menu_selection--;
+                if (menu_selection < MENU_PLAY)
+                {
+                    menu_selection = MENU_QUIT;
+                }
+            }
+            if (key[KEY_DOWN] && !previous_down_state)
+            {
+                menu_selection++;
+                if (menu_selection > MENU_QUIT)
+                {
+                    menu_selection = MENU_PLAY;
+                }
+            }
+            if (key[KEY_ENTER] && !previous_enter_state)
+            {
+                if (menu_selection == MENU_PLAY)
+                {
+                    reset_game(projectiles, enemies, &ship_x, &ship_y, ship_width,
+                               &previous_space_state, &game_over, &game_won);
+                    state = STATE_PLAYING;
+                }
+                else if (menu_selection == MENU_RULES)
+                {
+                    state = STATE_RULES;
+                }
+                else
+                {
+                    done = 1;
+                }
+            }
         }
-        if (key[KEY_RIGHT])
+        else if (state == STATE_RULES)
         {
-            ship_x += SHIP_SPEED;
+            if ((key[KEY_ENTER] && !previous_enter_state) || key[KEY_ESC])
+            {
+                state = STATE_MENU;
+            }
+        }
+        else if (state == STATE_PLAYING)
+        {
+            if (key[KEY_ESC])
+            {
+                state = STATE_MENU;
+                previous_space_state = 0;
+            }
+            else
+            {
+                if (!game_over && !game_won && key[KEY_LEFT])
+                {
+                    ship_x -= SHIP_SPEED;
+                }
+                if (!game_over && !game_won && key[KEY_RIGHT])
+                {
+                    ship_x += SHIP_SPEED;
+                }
+
+                if (ship_x < 0)
+                {
+                    ship_x = 0;
+                }
+                if (ship_x > SCREEN_WIDTH - ship_width)
+                {
+                    ship_x = SCREEN_WIDTH - ship_width;
+                }
+
+                if (!game_over && !game_won && key[KEY_SPACE] && !previous_space_state)
+                {
+                    fire_projectile(projectiles, ship_x, ship_width, ship_y);
+                }
+                previous_space_state = key[KEY_SPACE];
+
+                update_stars(stars);
+                if (!game_over && !game_won)
+                {
+                    update_projectiles(projectiles);
+                    update_enemies(enemies);
+                    handle_projectile_enemy_collisions(projectiles, enemies);
+
+                    if (player_hit_by_enemy(ship_x, ship_y, ship_width, ship_height, enemies))
+                    {
+                        game_over = 1;
+                    }
+
+                    if (count_active_enemies(enemies) == 0)
+                    {
+                        game_won = 1;
+                    }
+                }
+
+                draw_background(buffer, stars, background);
+                draw_enemies(buffer, enemies);
+                draw_projectiles(buffer, projectiles);
+                draw_ship(buffer, ship, ship_x, ship_y);
+                textprintf_ex(buffer, font, 10, 10, makecol(255, 255, 255), -1,
+                              "Gauche/droite pour bouger - Espace pour tirer - Echap pour menu");
+                textprintf_ex(buffer, font, 10, 28, makecol(255, 255, 255), -1,
+                              "Bulles restantes : %d", count_active_enemies(enemies));
+                if (game_over)
+                {
+                    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2,
+                                         makecol(255, 80, 80), -1, "Partie terminee");
+                    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 + 18,
+                                         makecol(255, 255, 255), -1, "Une bulle t'a touche");
+                    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 + 36,
+                                         makecol(255, 255, 255), -1, "Entree pour revenir au menu");
+                }
+                if (game_won)
+                {
+                    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2,
+                                         makecol(120, 255, 180), -1, "Victoire");
+                    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 + 18,
+                                         makecol(255, 255, 255), -1, "Toutes les bulles ont disparu");
+                    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 + 36,
+                                         makecol(255, 255, 255), -1, "Entree pour revenir au menu");
+                }
+
+                if ((game_over || game_won) && key[KEY_ENTER] && !previous_enter_state)
+                {
+                    state = STATE_MENU;
+                }
+            }
         }
 
-        if (ship_x < 0)
+        if (state == STATE_MENU)
         {
-            ship_x = 0;
+            update_stars(stars);
+            draw_menu(buffer, stars, menu_selection);
         }
-        if (ship_x > SCREEN_WIDTH - ship_width)
+        else if (state == STATE_RULES)
         {
-            ship_x = SCREEN_WIDTH - ship_width;
+            update_stars(stars);
+            draw_rules(buffer, stars);
         }
 
-        if (key[KEY_SPACE] && !previous_space_state)
-        {
-            fire_projectile(projectiles, ship_x, ship_width, ship_y);
-        }
-        previous_space_state = key[KEY_SPACE];
-
-        update_stars(stars);
-        update_projectiles(projectiles);
-        update_enemies(enemies);
-        draw_background(buffer, stars, background);
-        draw_enemies(buffer, enemies);
-        draw_projectiles(buffer, projectiles);
-        draw_ship(buffer, ship, ship_x, ship_y);
-        textprintf_ex(buffer, font, 10, 10, makecol(255, 255, 255), -1,
-                      "Gauche/droite pour bouger - Espace pour tirer - Echap pour quitter");
         blit(buffer, screen, 0, 0, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+        previous_up_state = key[KEY_UP];
+        previous_down_state = key[KEY_DOWN];
+        previous_enter_state = key[KEY_ENTER];
         rest(16);
     }
 
