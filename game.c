@@ -12,7 +12,9 @@ enum
     MAX_PROJECTILES = 12,
     PROJECTILE_SPEED = 10,
     PROJECTILE_WIDTH = 4,
-    PROJECTILE_HEIGHT = 14
+    PROJECTILE_HEIGHT = 14,
+    MAX_ENEMIES = 6,
+    ENEMY_BASE_SPEED = 2
 };
 
 typedef struct
@@ -29,6 +31,17 @@ typedef struct
     int y;
     int active;
 } Projectile;
+
+typedef struct
+{
+    int x;
+    int y;
+    int width;
+    int height;
+    int dx;
+    int step_timer;
+    int active;
+} Enemy;
 
 static void initialisation_allegro(void)
 {
@@ -123,6 +136,22 @@ static void init_projectiles(Projectile projectiles[MAX_PROJECTILES])
     }
 }
 
+static void init_enemies(Enemy enemies[MAX_ENEMIES])
+{
+    int i;
+
+    for (i = 0; i < MAX_ENEMIES; ++i)
+    {
+        enemies[i].width = 48;
+        enemies[i].height = 26;
+        enemies[i].x = 80 + i * 110;
+        enemies[i].y = 70 + (i % 2) * 50;
+        enemies[i].dx = (rand() % 2 == 0) ? ENEMY_BASE_SPEED : -ENEMY_BASE_SPEED;
+        enemies[i].step_timer = 20 + rand() % 40;
+        enemies[i].active = 1;
+    }
+}
+
 static void fire_projectile(Projectile projectiles[MAX_PROJECTILES], int ship_x, int ship_width, int ship_y)
 {
     int i;
@@ -156,6 +185,43 @@ static void update_projectiles(Projectile projectiles[MAX_PROJECTILES])
     }
 }
 
+static void update_enemies(Enemy enemies[MAX_ENEMIES])
+{
+    int i;
+
+    for (i = 0; i < MAX_ENEMIES; ++i)
+    {
+        if (!enemies[i].active)
+        {
+            continue;
+        }
+
+        enemies[i].x += enemies[i].dx;
+        enemies[i].step_timer--;
+
+        if (enemies[i].x <= 0 || enemies[i].x + enemies[i].width >= SCREEN_WIDTH)
+        {
+            enemies[i].dx = -enemies[i].dx;
+            enemies[i].y += 12;
+        }
+
+        if (enemies[i].step_timer <= 0)
+        {
+            enemies[i].dx = (rand() % 5) - 2;
+            if (enemies[i].dx == 0)
+            {
+                enemies[i].dx = (rand() % 2 == 0) ? ENEMY_BASE_SPEED : -ENEMY_BASE_SPEED;
+            }
+            enemies[i].step_timer = 20 + rand() % 40;
+        }
+
+        if (enemies[i].y > SCREEN_HEIGHT / 2)
+        {
+            enemies[i].y = 60 + rand() % 80;
+        }
+    }
+}
+
 static void draw_projectiles(BITMAP *buffer, const Projectile projectiles[MAX_PROJECTILES])
 {
     int i;
@@ -180,6 +246,33 @@ static void draw_projectiles(BITMAP *buffer, const Projectile projectiles[MAX_PR
     }
 }
 
+static void draw_enemy(BITMAP *buffer, int enemy_x, int enemy_y, int enemy_width, int enemy_height)
+{
+    rectfill(buffer, enemy_x + 12, enemy_y + 6, enemy_x + enemy_width - 12, enemy_y + enemy_height - 4,
+             makecol(80, 220, 120));
+    triangle(buffer, enemy_x, enemy_y + enemy_height / 2, enemy_x + 16, enemy_y + 8,
+             enemy_x + 16, enemy_y + enemy_height - 8, makecol(110, 255, 150));
+    triangle(buffer, enemy_x + enemy_width, enemy_y + enemy_height / 2, enemy_x + enemy_width - 16, enemy_y + 8,
+             enemy_x + enemy_width - 16, enemy_y + enemy_height - 8, makecol(110, 255, 150));
+    rectfill(buffer, enemy_x + enemy_width / 2 - 4, enemy_y, enemy_x + enemy_width / 2 + 4, enemy_y + enemy_height,
+             makecol(180, 255, 200));
+    circlefill(buffer, enemy_x + 14, enemy_y + enemy_height / 2, 3, makecol(255, 70, 70));
+    circlefill(buffer, enemy_x + enemy_width - 14, enemy_y + enemy_height / 2, 3, makecol(255, 70, 70));
+}
+
+static void draw_enemies(BITMAP *buffer, const Enemy enemies[MAX_ENEMIES])
+{
+    int i;
+
+    for (i = 0; i < MAX_ENEMIES; ++i)
+    {
+        if (enemies[i].active)
+        {
+            draw_enemy(buffer, enemies[i].x, enemies[i].y, enemies[i].width, enemies[i].height);
+        }
+    }
+}
+
 void run_game(void)
 {
     BITMAP *buffer;
@@ -187,6 +280,7 @@ void run_game(void)
     BITMAP *ship;
     Star stars[STAR_COUNT];
     Projectile projectiles[MAX_PROJECTILES];
+    Enemy enemies[MAX_ENEMIES];
     int ship_x;
     int ship_y;
     int ship_width;
@@ -213,6 +307,7 @@ void run_game(void)
 
     init_stars(stars);
     init_projectiles(projectiles);
+    init_enemies(enemies);
 
     while (!key[KEY_ESC])
     {
@@ -242,7 +337,9 @@ void run_game(void)
 
         update_stars(stars);
         update_projectiles(projectiles);
+        update_enemies(enemies);
         draw_background(buffer, stars, background);
+        draw_enemies(buffer, enemies);
         draw_projectiles(buffer, projectiles);
         draw_ship(buffer, ship, ship_x, ship_y);
         textprintf_ex(buffer, font, 10, 10, makecol(255, 255, 255), -1,
