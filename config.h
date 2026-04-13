@@ -1,8 +1,21 @@
-//
-// Created by natha on 30/03/2026.
-//
-
 #ifndef SUPER_BULLE_CONFIG_H
 #define SUPER_BULLE_CONFIG_H
+
+enum
+{
+    SCREEN_WIDTH = 800,
+    SCREEN_HEIGHT = 600,
+    SHIP_SPEED = 6,
+    STAR_COUNT = 70,
+    MAX_PROJECTILES = 12,
+    PROJECTILE_SPEED = 10,
+    PROJECTILE_WIDTH = 4,
+    PROJECTILE_HEIGHT = 14,
+    TOTAL_LEVELS = 5,
+    MAX_BUBBLES = 24,
+    BUBBLE_BASE_SPEED = 1,
+    GRAVITY = 1,
+    BOUNCE_SPEED = -13
+};
 
 #endif //SUPER_BULLE_CONFIG_H

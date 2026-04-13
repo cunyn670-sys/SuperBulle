@@ -1,3 +1,4 @@
+#include <allegro.h>
 #include "game.h"
 
 int main(void)
