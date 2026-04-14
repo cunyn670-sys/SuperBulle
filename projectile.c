@@ -5,6 +5,7 @@ void init_projectiles(Projectile projectiles[MAX_PROJECTILES])
 {
     int i;
 
+    /* Toutes les cases du tableau sont marquees comme libres au depart. */
     for (i = 0; i < MAX_PROJECTILES; ++i)
     {
         projectiles[i].active = 0;
@@ -17,6 +18,7 @@ void fire_projectile(Projectile projectiles[MAX_PROJECTILES], int ship_x, int sh
 {
     int i;
 
+    /* On reutilise le premier projectile inactif disponible. */
     for (i = 0; i < MAX_PROJECTILES; ++i)
     {
         if (!projectiles[i].active)
@@ -33,6 +35,7 @@ void update_projectiles(Projectile projectiles[MAX_PROJECTILES])
 {
     int i;
 
+    /* Les tirs montent jusqu'a sortir de l'ecran. */
     for (i = 0; i < MAX_PROJECTILES; ++i)
     {
         if (projectiles[i].active)

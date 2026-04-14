@@ -4,6 +4,7 @@
 
 static int random_horizontal_speed(const LevelConfig *config)
 {
+    /* La vitesse laterale depend de la difficulte du niveau. */
     return config->base_horizontal_speed + rand() % (config->speed_bonus + 1);
 }
 
@@ -11,6 +12,7 @@ static int find_free_bubble_slot(Bubble bubbles[MAX_BUBBLES])
 {
     int i;
 
+    /* Cherche une case libre pour une nouvelle bulle issue d'une division. */
     for (i = 0; i < MAX_BUBBLES; ++i)
     {
         if (!bubbles[i].active)
@@ -27,6 +29,7 @@ void init_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
     int i;
     int spacing;
 
+    /* Reinitialise completement le tableau avant de creer une nouvelle vague. */
     for (i = 0; i < MAX_BUBBLES; ++i)
     {
         bubbles[i].active = 0;
@@ -38,6 +41,7 @@ void init_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
 
     spacing = config->bubble_count > 1 ? (SCREEN_WIDTH - 160) / (config->bubble_count - 1) : 0;
 
+    /* Cree uniquement le nombre de bulles prevu par le niveau. */
     for (i = 0; i < config->bubble_count; ++i)
     {
         bubbles[i].width = config->min_size + rand() % (config->max_size - config->min_size + 1);
@@ -74,6 +78,7 @@ void update_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
     int max_x;
     int max_y;
 
+    /* Chaque bulle subit un mouvement horizontal et une gravite verticale. */
     for (i = 0; i < MAX_BUBBLES; ++i)
     {
         if (!bubbles[i].active)
@@ -101,6 +106,7 @@ void update_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
 
         if (bubbles[i].y >= max_y)
         {
+            /* Au sol la bulle rebondit, mais disparait au bout de 3 rebonds. */
             bubbles[i].y = max_y;
             bubbles[i].floor_bounce_count++;
             if (bubbles[i].floor_bounce_count >= 3)
@@ -120,6 +126,7 @@ void update_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
             }
         }
 
+        /* Petite variation aleatoire pour eviter des trajectoires trop mecaniques. */
         if (rand() % 120 == 0)
         {
             bubbles[i].dx = (rand() % (3 + config->speed_bonus)) - 1;
@@ -144,12 +151,14 @@ void split_bubble(Bubble bubbles[MAX_BUBBLES], int bubble_index, const LevelConf
         return;
     }
 
+    /* Une bulle disparait apres 2 divisions au lieu de se diviser encore. */
     if (bubble->split_count >= 2 || bubble->width <= 18)
     {
         bubble->active = 0;
         return;
     }
 
+    /* On cree deux bulles filles plus petites qui repartent de part et d'autre. */
     new_index = find_free_bubble_slot(bubbles);
     if (new_index == -1)
     {
@@ -193,6 +202,7 @@ int count_active_bubbles(const Bubble bubbles[MAX_BUBBLES])
     int i;
     int count;
 
+    /* Compte les bulles encore visibles a l'ecran. */
     count = 0;
     for (i = 0; i < MAX_BUBBLES; ++i)
     {

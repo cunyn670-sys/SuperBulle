@@ -3,6 +3,7 @@
 
 int main(void)
 {
+    /* Point d'entree unique du programme. */
     run_game();
     return 0;
 }

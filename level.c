@@ -1,6 +1,7 @@
 #include "level.h"
 #include "config.h"
 
+/* Tableau fixe des niveaux : plus on avance, plus les vagues sont denses et l'objectif augmente. */
 static const LevelConfig LEVELS[TOTAL_LEVELS] =
 {
     {1, 68, 72, 1, 0, 16, 60},
@@ -12,11 +13,13 @@ static const LevelConfig LEVELS[TOTAL_LEVELS] =
 
 int get_level_count(void)
 {
+    /* Permet au reste du jeu de connaitre le nombre de niveaux disponibles. */
     return TOTAL_LEVELS;
 }
 
 const LevelConfig *get_level_config(int level_index)
 {
+    /* Protege l'acces au tableau de niveaux en bornant l'indice. */
     if (level_index < 0)
     {
         level_index = 0;

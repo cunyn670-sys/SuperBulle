@@ -5,6 +5,7 @@ void init_stars(Star stars[STAR_COUNT])
 {
     int i;
 
+    /* Creation d'un fond etoile aleatoire. */
     for (i = 0; i < STAR_COUNT; ++i)
     {
         stars[i].x = rand() % SCREEN_WIDTH;
@@ -18,6 +19,7 @@ void update_stars(Star stars[STAR_COUNT])
 {
     int i;
 
+    /* Les etoiles descendent lentement pour donner une impression de mouvement. */
     for (i = 0; i < STAR_COUNT; ++i)
     {
         stars[i].y += stars[i].speed;
@@ -33,6 +35,7 @@ void draw_background(BITMAP *buffer, const Star stars[STAR_COUNT], BITMAP *backg
 {
     int i;
 
+    /* Utilise l'image de fond si elle existe, sinon dessine un fond simple. */
     if (background != NULL)
     {
         stretch_blit(background, buffer, 0, 0, background->w, background->h,
@@ -58,24 +61,57 @@ void draw_background(BITMAP *buffer, const Star stars[STAR_COUNT], BITMAP *backg
 
 void draw_ship(BITMAP *buffer, BITMAP *ship, const Player *player)
 {
-    if (ship != NULL)
-    {
-        draw_sprite(buffer, ship, player->x, player->y);
-        return;
-    }
+    int center_x;
+    int center_y;
 
-    rectfill(buffer, player->x + 18, player->y + 8, player->x + 42, player->y + 30, makecol(220, 220, 230));
-    rectfill(buffer, player->x + 26, player->y, player->x + 34, player->y + 38, makecol(190, 190, 210));
-    triangle(buffer, player->x, player->y + 12, player->x + 24, player->y + 20, player->x, player->y + 28, makecol(210, 210, 220));
-    triangle(buffer, player->x + 60, player->y + 12, player->x + 36, player->y + 20, player->x + 60, player->y + 28, makecol(210, 210, 220));
-    line(buffer, player->x + 8, player->y + 14, player->x + 18, player->y + 10, makecol(255, 70, 70));
-    line(buffer, player->x + 52, player->y + 10, player->x + 42, player->y + 14, makecol(255, 70, 70));
+    /* Le vaisseau est dessine directement pour eviter les problemes de sprite. */
+    (void) ship;
+    center_x = player->x + player->width / 2;
+    center_y = player->y + player->height / 2;
+
+    triangle(buffer,
+             center_x, player->y + 2,
+             player->x + 16, player->y + player->height - 8,
+             player->x + player->width - 16, player->y + player->height - 8,
+             makecol(235, 245, 255));
+    triangle(buffer,
+             center_x, player->y + 10,
+             player->x + 26, player->y + player->height - 10,
+             player->x + player->width - 26, player->y + player->height - 10,
+             makecol(40, 220, 255));
+    rectfill(buffer,
+             center_x - 8, player->y + 14,
+             center_x + 8, player->y + player->height - 8,
+             makecol(255, 80, 160));
+    triangle(buffer,
+             player->x + 10, player->y + player->height - 10,
+             player->x + 30, player->y + 22,
+             player->x + 34, player->y + player->height - 6,
+             makecol(255, 200, 60));
+    triangle(buffer,
+             player->x + player->width - 10, player->y + player->height - 10,
+             player->x + player->width - 30, player->y + 22,
+             player->x + player->width - 34, player->y + player->height - 6,
+             makecol(255, 200, 60));
+    ellipsefill(buffer, center_x, player->y + 18, 10, 6, makecol(255, 245, 140));
+    ellipse(buffer, center_x, player->y + 18, 10, 6, makecol(255, 255, 255));
+    triangle(buffer,
+             center_x - 10, player->y + player->height - 2,
+             center_x - 4, player->y + player->height - 16,
+             center_x - 1, player->y + player->height - 2,
+             makecol(255, 170, 0));
+    triangle(buffer,
+             center_x + 1, player->y + player->height - 2,
+             center_x + 4, player->y + player->height - 16,
+             center_x + 10, player->y + player->height - 2,
+             makecol(255, 100, 0));
 }
 
 void draw_projectiles(BITMAP *buffer, const Projectile projectiles[MAX_PROJECTILES])
 {
     int i;
 
+    /* Dessine tous les tirs actuellement actifs. */
     for (i = 0; i < MAX_PROJECTILES; ++i)
     {
         if (projectiles[i].active)
@@ -99,17 +135,55 @@ void draw_projectiles(BITMAP *buffer, const Projectile projectiles[MAX_PROJECTIL
 static void draw_bubble(BITMAP *buffer, int bubble_x, int bubble_y, int bubble_width)
 {
     int radius;
+    int center_x;
+    int center_y;
+    int color_seed;
+    int red;
+    int green;
+    int blue;
 
+    /* Chaque bulle ressemble a une petite planete retro coloree. */
     radius = bubble_width / 2;
-    circlefill(buffer, bubble_x + radius, bubble_y + radius, radius, makecol(90, 200, 255));
-    circle(buffer, bubble_x + radius, bubble_y + radius, radius, makecol(220, 250, 255));
-    circlefill(buffer, bubble_x + radius - radius / 3, bubble_y + radius - radius / 3, radius / 4, makecol(255, 255, 255));
+    center_x = bubble_x + radius;
+    center_y = bubble_y + radius;
+    color_seed = (bubble_x / 7 + bubble_y / 11 + bubble_width * 3) % 3;
+
+    if (color_seed == 0)
+    {
+        red = 255;
+        green = 120;
+        blue = 90;
+    }
+    else if (color_seed == 1)
+    {
+        red = 90;
+        green = 230;
+        blue = 255;
+    }
+    else
+    {
+        red = 180;
+        green = 120;
+        blue = 255;
+    }
+
+    circlefill(buffer, center_x, center_y, radius, makecol(red, green, blue));
+    circlefill(buffer, center_x - radius / 4, center_y - radius / 5, radius / 2,
+               makecol((red + 255) / 2, (green + 255) / 2, (blue + 255) / 2));
+    ellipse(buffer, center_x, center_y + radius / 6, radius + radius / 4, radius / 3,
+            makecol(255, 230, 170));
+    line(buffer, center_x - radius / 2, center_y + radius / 5,
+         center_x + radius / 2, center_y + radius / 3,
+         makecol(255, 240, 200));
+    circle(buffer, center_x, center_y, radius, makecol(255, 255, 255));
+    circlefill(buffer, center_x - radius / 3, center_y - radius / 3, radius / 5, makecol(255, 255, 255));
 }
 
 void draw_bubbles(BITMAP *buffer, const Bubble bubbles[MAX_BUBBLES])
 {
     int i;
 
+    /* Parcourt toutes les bulles visibles et les affiche. */
     for (i = 0; i < MAX_BUBBLES; ++i)
     {
         if (bubbles[i].active)
@@ -132,6 +206,7 @@ void draw_menu(BITMAP *buffer, const Star stars[STAR_COUNT], int selected_option
     selected_color = makecol(120, 255, 180);
     disabled_color = makecol(120, 120, 120);
 
+    /* Ecran principal : options, niveau courant et progression globale. */
     draw_background(buffer, stars, NULL);
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 120, title_color, -1, "SUPER-BULLE");
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 180, normal_color, -1, "Choisis une option avec haut/bas");
@@ -161,6 +236,7 @@ void draw_level_select(BITMAP *buffer, const Star stars[STAR_COUNT], int selecte
     int i;
     int color;
 
+    /* Les niveaux verrouilles sont affiches en grise pour guider le joueur. */
     draw_background(buffer, stars, NULL);
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 110, makecol(255, 230, 120), -1, "CHOIX DU NIVEAU");
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 150, makecol(220, 220, 220), -1,
@@ -201,6 +277,7 @@ void draw_rules(BITMAP *buffer, const Star stars[STAR_COUNT])
 {
     int text_color;
 
+    /* Resume rapide des commandes et des regles du jeu. */
     text_color = makecol(220, 220, 220);
     draw_background(buffer, stars, NULL);
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 110, makecol(255, 230, 120), -1, "REGLES");

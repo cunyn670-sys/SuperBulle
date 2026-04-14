@@ -6,6 +6,7 @@
 
 int rectangles_overlap(int x1, int y1, int w1, int h1, int x2, int y2, int w2, int h2)
 {
+    /* Test simple de collision entre deux rectangles. */
     return x1 < x2 + w2 && x1 + w1 > x2 && y1 < y2 + h2 && y1 + h1 > y2;
 }
 
@@ -16,6 +17,7 @@ int handle_projectile_bubble_collisions(Projectile projectiles[MAX_PROJECTILES],
     int j;
     int score_gained;
 
+    /* Seules les collisions projectile/bulle rapportent des points. */
     score_gained = 0;
 
     for (i = 0; i < MAX_PROJECTILES; ++i)
@@ -50,6 +52,7 @@ int player_hit_by_bubble(const Player *player, const Bubble bubbles[MAX_BUBBLES]
 {
     int i;
 
+    /* La partie est perdue des qu'une bulle touche le vaisseau. */
     for (i = 0; i < MAX_BUBBLES; ++i)
     {
         if (!bubbles[i].active)

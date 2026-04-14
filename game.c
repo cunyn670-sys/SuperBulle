@@ -12,6 +12,7 @@
 
 typedef enum
 {
+    /* Ecrans principaux du jeu. */
     STATE_MENU,
     STATE_LEVEL_SELECT,
     STATE_RULES,
@@ -20,6 +21,7 @@ typedef enum
 
 typedef enum
 {
+    /* Options affichees dans le menu principal. */
     MENU_NEW_GAME,
     MENU_CONTINUE,
     MENU_CHANGE_LEVEL,
@@ -30,6 +32,7 @@ typedef enum
 
 static void initialisation_allegro(void)
 {
+    /* Initialise Allegro et ouvre la fenetre de jeu. */
     allegro_init();
     install_keyboard();
     install_timer();
@@ -43,11 +46,29 @@ static void initialisation_allegro(void)
     }
 }
 
+static void load_level_backgrounds(BITMAP *backgrounds[TOTAL_LEVELS])
+{
+    int i;
+    char filename[32];
+
+    /* Charge un fond par niveau, avec un repli sur fond.bmp si besoin. */
+    for (i = 0; i < TOTAL_LEVELS; ++i)
+    {
+        uszprintf(filename, sizeof(filename), "fond%d.bmp", i + 1);
+        backgrounds[i] = load_bitmap(filename, NULL);
+        if (backgrounds[i] == NULL)
+        {
+            backgrounds[i] = load_bitmap("fond.bmp", NULL);
+        }
+    }
+}
+
 static void reset_game(Projectile projectiles[MAX_PROJECTILES], Bubble bubbles[MAX_BUBBLES],
                        Player *player, const LevelConfig *level_config,
                        int *previous_space_state, int *game_over, int *game_won,
                        int *score, int *elapsed_frames)
 {
+    /* Remet a zero tout l'etat d'une partie avant de lancer un niveau. */
     init_player(player, player->width, player->height);
     *previous_space_state = 0;
     *game_over = 0;
@@ -61,7 +82,7 @@ static void reset_game(Projectile projectiles[MAX_PROJECTILES], Bubble bubbles[M
 void run_game(void)
 {
     BITMAP *buffer;
-    BITMAP *background;
+    BITMAP *backgrounds[TOTAL_LEVELS];
     BITMAP *ship;
     Star stars[STAR_COUNT];
     Projectile projectiles[MAX_PROJECTILES];
@@ -82,12 +103,14 @@ void run_game(void)
     int elapsed_frames;
     GameState state;
     const LevelConfig *current_level_config;
+    int i;
 
+    /* Initialisation generale du programme et des ressources graphiques. */
     srand((unsigned int) time(NULL));
     initialisation_allegro();
 
     buffer = create_bitmap(SCREEN_WIDTH, SCREEN_HEIGHT);
-    background = load_bitmap("fond.bmp", NULL);
+    load_level_backgrounds(backgrounds);
     ship = load_bitmap("vaisseau.bmp", NULL);
 
     if (buffer == NULL)
@@ -118,10 +141,12 @@ void run_game(void)
     init_projectiles(projectiles);
     init_bubbles(bubbles, current_level_config);
 
+    /* Boucle principale : on lit les entrees, on met a jour le jeu puis on dessine. */
     while (!done)
     {
         if (state == STATE_MENU)
         {
+            /* Navigation verticale dans le menu principal. */
             if (key[KEY_UP] && !previous_up_state)
             {
                 menu_selection--;
@@ -140,6 +165,7 @@ void run_game(void)
             }
             if (key[KEY_ENTER] && !previous_enter_state)
             {
+                /* Chaque option du menu change l'etat courant du jeu. */
                 if (menu_selection == MENU_NEW_GAME)
                 {
                     current_level_config = get_level_config(selected_level);
@@ -171,6 +197,7 @@ void run_game(void)
         }
         else if (state == STATE_LEVEL_SELECT)
         {
+            /* Choix du niveau seulement parmi ceux deja debloques. */
             if (key[KEY_UP] && !previous_up_state)
             {
                 selected_level--;
@@ -202,6 +229,7 @@ void run_game(void)
         }
         else if (state == STATE_RULES)
         {
+            /* Retour simple vers le menu depuis l'ecran des regles. */
             if ((key[KEY_ENTER] && !previous_enter_state) || key[KEY_ESC])
             {
                 state = STATE_MENU;
@@ -211,6 +239,7 @@ void run_game(void)
         {
             if (key[KEY_ESC])
             {
+                /* Echap met la partie en pause en revenant au menu. */
                 state = STATE_MENU;
                 previous_space_state = 0;
             }
@@ -218,7 +247,8 @@ void run_game(void)
             {
                 current_level_config = get_level_config(selected_level);
 
-                if (!game_over && !game_won && key[KEY_Q])
+                /* Le joueur peut encore se deplacer et tirer tant que la partie continue. */
+                if (!game_over && !game_won && key[KEY_A])
                 {
                     move_player_left(&player);
                 }
@@ -237,17 +267,20 @@ void run_game(void)
                 update_stars(stars);
                 if (!game_over && !game_won)
                 {
+                    /* Le chrono avance frame par frame tant que le niveau est actif. */
                     elapsed_frames++;
                     update_projectiles(projectiles);
                     update_bubbles(bubbles, current_level_config);
                     score += handle_projectile_bubble_collisions(projectiles, bubbles, current_level_config);
 
+                    /* Une collision entre une bulle et le vaisseau termine la partie. */
                     if (player_hit_by_bubble(&player, bubbles))
                     {
                         game_over = 1;
                         has_saved_game = 0;
                     }
 
+                    /* La victoire depend du score objectif, pas du simple nombre de bulles visibles. */
                     if (score >= current_level_config->target_score)
                     {
                         game_won = 1;
@@ -259,11 +292,13 @@ void run_game(void)
                     }
                     else if (count_active_bubbles(bubbles) == 0)
                     {
+                        /* Une nouvelle vague apparait si l'ecran est vide avant l'objectif. */
                         init_bubbles(bubbles, current_level_config);
                     }
                 }
 
-                draw_background(buffer, stars, background);
+                /* Affichage de la scene de jeu et des informations utiles au joueur. */
+                draw_background(buffer, stars, backgrounds[selected_level]);
                 draw_bubbles(buffer, bubbles);
                 draw_projectiles(buffer, projectiles);
                 draw_ship(buffer, ship, &player);
@@ -305,6 +340,7 @@ void run_game(void)
 
                 if ((game_over || game_won) && key[KEY_ENTER] && !previous_enter_state)
                 {
+                    /* En cas de victoire on prepare automatiquement le niveau suivant. */
                     if (game_won && selected_level + 1 < unlocked_level_count)
                     {
                         selected_level++;
@@ -331,6 +367,7 @@ void run_game(void)
             draw_rules(buffer, stars);
         }
 
+        /* Envoi du buffer hors ecran vers la fenetre pour eviter le scintillement. */
         blit(buffer, screen, 0, 0, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
         previous_up_state = key[KEY_UP];
         previous_down_state = key[KEY_DOWN];
@@ -338,13 +375,17 @@ void run_game(void)
         rest(16);
     }
 
+    /* Liberation propre des ressources avant de quitter. */
     if (ship != NULL)
     {
         destroy_bitmap(ship);
     }
-    if (background != NULL)
+    for (i = 0; i < TOTAL_LEVELS; ++i)
     {
-        destroy_bitmap(background);
+        if (backgrounds[i] != NULL)
+        {
+            destroy_bitmap(backgrounds[i]);
+        }
     }
     destroy_bitmap(buffer);
     allegro_exit();
