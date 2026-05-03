@@ -59,13 +59,11 @@ void draw_background(BITMAP *buffer, const Star stars[STAR_COUNT], BITMAP *backg
     }
 }
 
-void draw_ship(BITMAP *buffer, BITMAP *ship, const Player *player)
+static void draw_ship_fallback(BITMAP *buffer, const Player *player)
 {
     int center_x;
     int center_y;
 
-    /* Le vaisseau est dessine directement pour eviter les problemes de sprite. */
-    (void) ship;
     center_x = player->x + player->width / 2;
     center_y = player->y + player->height / 2;
 
@@ -107,29 +105,119 @@ void draw_ship(BITMAP *buffer, BITMAP *ship, const Player *player)
              makecol(255, 100, 0));
 }
 
-void draw_projectiles(BITMAP *buffer, const Projectile projectiles[MAX_PROJECTILES])
+void draw_ship(BITMAP *buffer, BITMAP *ship, const Player *player)
+{
+    if (ship != NULL)
+    {
+        stretch_sprite(buffer, ship, player->x, player->y, player->width, player->height);
+        return;
+    }
+
+    draw_ship_fallback(buffer, player);
+}
+
+void draw_projectiles(BITMAP *buffer, const Projectile projectiles[MAX_PROJECTILES],
+                      BITMAP *normal_projectile, BITMAP *wide_projectile)
 {
     int i;
+    int outer_color;
+    int inner_color;
+    BITMAP *sprite;
 
     /* Dessine tous les tirs actuellement actifs. */
     for (i = 0; i < MAX_PROJECTILES; ++i)
     {
         if (projectiles[i].active)
         {
+            sprite = projectiles[i].powered ? wide_projectile : normal_projectile;
+            if (sprite != NULL)
+            {
+                stretch_sprite(buffer, sprite,
+                               projectiles[i].x, projectiles[i].y,
+                               projectiles[i].width, projectiles[i].height);
+                continue;
+            }
+
+            outer_color = projectiles[i].powered ? makecol(80, 245, 255) : makecol(255, 80, 80);
+            inner_color = projectiles[i].powered ? makecol(255, 255, 255) : makecol(255, 220, 120);
             rectfill(buffer,
                      projectiles[i].x,
                      projectiles[i].y,
-                     projectiles[i].x + PROJECTILE_WIDTH,
-                     projectiles[i].y + PROJECTILE_HEIGHT,
-                     makecol(255, 80, 80));
+                     projectiles[i].x + projectiles[i].width - 1,
+                     projectiles[i].y + projectiles[i].height - 1,
+                     outer_color);
             rectfill(buffer,
                      projectiles[i].x + 1,
                      projectiles[i].y + 2,
-                     projectiles[i].x + PROJECTILE_WIDTH - 1,
-                     projectiles[i].y + PROJECTILE_HEIGHT,
-                     makecol(255, 220, 120));
+                     projectiles[i].x + projectiles[i].width - 2,
+                     projectiles[i].y + projectiles[i].height - 2,
+                     inner_color);
         }
     }
+}
+
+void draw_powerup(BITMAP *buffer, const PowerUp *powerup, BITMAP *powerup_sprite)
+{
+    int center_x;
+    int center_y;
+
+    if (powerup == NULL || !powerup->active)
+    {
+        return;
+    }
+
+    if (powerup_sprite != NULL)
+    {
+        stretch_sprite(buffer, powerup_sprite, powerup->x, powerup->y, powerup->width, powerup->height);
+        return;
+    }
+
+    center_x = powerup->x + powerup->width / 2;
+    center_y = powerup->y + powerup->height / 2;
+
+    rectfill(buffer, powerup->x + 4, powerup->y + 7,
+             powerup->x + powerup->width - 5, powerup->y + powerup->height - 3,
+             makecol(35, 45, 80));
+    circlefill(buffer, center_x, center_y, powerup->height / 2, makecol(255, 215, 70));
+    circlefill(buffer, center_x - 4, center_y - 4, powerup->height / 4, makecol(255, 250, 170));
+    circle(buffer, center_x, center_y, powerup->height / 2, makecol(255, 255, 255));
+    textprintf_centre_ex(buffer, font, center_x, center_y - 4, makecol(35, 45, 80), -1, "XL");
+}
+
+void draw_powerup_timer(BITMAP *buffer, PowerUpType active_powerup_type, int frames_left)
+{
+    int x;
+    int y;
+    int width;
+    int height;
+    int filled_width;
+    int seconds_left;
+
+    if (active_powerup_type == POWERUP_NONE || frames_left <= 0)
+    {
+        return;
+    }
+
+    x = SCREEN_WIDTH - 210;
+    y = 18;
+    width = 180;
+    height = 14;
+    filled_width = width * frames_left / POWERUP_DURATION_FRAMES;
+    if (filled_width < 1)
+    {
+        filled_width = 1;
+    }
+    if (filled_width > width)
+    {
+        filled_width = width;
+    }
+    seconds_left = (frames_left + 59) / 60;
+
+    textprintf_ex(buffer, font, x, y - 12, makecol(255, 255, 255), -1,
+                  "%s : %ds", get_powerup_label(active_powerup_type), seconds_left);
+    rectfill(buffer, x, y, x + width, y + height, makecol(25, 30, 45));
+    rectfill(buffer, x + 1, y + 1, x + filled_width, y + height - 1, makecol(80, 245, 255));
+    rect(buffer, x, y, x + width, y + height, makecol(255, 255, 255));
 }
 
 static void draw_bubble(BITMAP *buffer, int bubble_x, int bubble_y, int bubble_width)
@@ -179,15 +267,27 @@ static void draw_bubble(BITMAP *buffer, int bubble_x, int bubble_y, int bubble_w
     circlefill(buffer, center_x - radius / 3, center_y - radius / 3, radius / 5, makecol(255, 255, 255));
 }
 
-void draw_bubbles(BITMAP *buffer, const Bubble bubbles[MAX_BUBBLES])
+void draw_bubbles(BITMAP *buffer, const Bubble bubbles[MAX_BUBBLES],
+                  BITMAP *planet_assets[PLANET_ASSET_COUNT])
 {
     int i;
+    int style_index;
+    BITMAP *planet_sprite;
 
     /* Parcourt toutes les bulles visibles et les affiche. */
     for (i = 0; i < MAX_BUBBLES; ++i)
     {
         if (bubbles[i].active)
         {
+            style_index = (bubbles[i].x / 7 + bubbles[i].y / 11 + bubbles[i].width * 3) % PLANET_ASSET_COUNT;
+            planet_sprite = planet_assets != NULL ? planet_assets[style_index] : NULL;
+            if (planet_sprite != NULL)
+            {
+                stretch_sprite(buffer, planet_sprite, bubbles[i].x, bubbles[i].y,
+                               bubbles[i].width, bubbles[i].height);
+                continue;
+            }
+
             draw_bubble(buffer, bubbles[i].x, bubbles[i].y, bubbles[i].width);
         }
     }
@@ -222,19 +322,24 @@ void draw_menu(BITMAP *buffer, const Star stars[STAR_COUNT], int selected_option
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 340,
                          selected_option == 4 ? selected_color : normal_color, -1, "Quitter");
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 390, normal_color, -1,
-                         "Niveau actuel : %d / %d", current_level + 1, TOTAL_LEVELS);
+                         "Chapitre %d - niveau %d / %d",
+                         get_level_chapter(current_level), get_level_number_in_chapter(current_level), TOTAL_LEVELS);
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 415, normal_color, -1,
                          "Niveaux debloques : %d", unlocked_level_count);
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 455, normal_color, -1,
-                         "Dans le jeu : Q/D pour bouger, espace pour tirer");
+                         "Q/D pour bouger, espace pour tirer, capsules jaunes = tir large");
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 480, normal_color, -1,
                          "Entree pour valider");
 }
 
 void draw_level_select(BITMAP *buffer, const Star stars[STAR_COUNT], int selected_level, int unlocked_level_count)
 {
-    int i;
+    int chapter;
+    int level;
+    int level_index;
     int color;
+    int x;
+    int y;
 
     /* Les niveaux verrouilles sont affiches en grise pour guider le joueur. */
     draw_background(buffer, stars, NULL);
@@ -242,34 +347,48 @@ void draw_level_select(BITMAP *buffer, const Star stars[STAR_COUNT], int selecte
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 150, makecol(220, 220, 220), -1,
                          "Seuls les niveaux gagnes sont debloques ensuite");
 
-    for (i = 0; i < TOTAL_LEVELS; ++i)
+    for (chapter = 0; chapter < TOTAL_CHAPTERS; ++chapter)
     {
-        if (i == selected_level)
-        {
-            color = makecol(120, 255, 180);
-        }
-        else if (i < unlocked_level_count)
-        {
-            color = makecol(220, 220, 220);
-        }
-        else
-        {
-            color = makecol(120, 120, 120);
-        }
+        x = 150 + chapter * 250;
+        textprintf_centre_ex(buffer, font, x, 195, makecol(255, 230, 120), -1,
+                             "Chapitre %d", chapter + 1);
+        textprintf_centre_ex(buffer, font, x, 212, makecol(180, 220, 255), -1,
+                             "%s", get_chapter_name(chapter * LEVELS_PER_CHAPTER));
 
-        if (i < unlocked_level_count)
+        for (level = 0; level < LEVELS_PER_CHAPTER; ++level)
         {
-            textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 220 + i * 32, color, -1,
-                                 "Niveau %d", i + 1);
-        }
-        else
-        {
-            textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 220 + i * 32, color, -1,
-                                 "Niveau %d - verrouille", i + 1);
+            level_index = chapter * LEVELS_PER_CHAPTER + level;
+            y = 250 + level * 34;
+
+            if (level_index == selected_level)
+            {
+                color = makecol(120, 255, 180);
+            }
+            else if (level_index < unlocked_level_count)
+            {
+                color = makecol(220, 220, 220);
+            }
+            else
+            {
+                color = makecol(120, 120, 120);
+            }
+
+            if (level_index < unlocked_level_count)
+            {
+                textprintf_centre_ex(buffer, font, x, y, color, -1,
+                                     "Niveau %d", level + 1);
+            }
+            else
+            {
+                textprintf_centre_ex(buffer, font, x, y, color, -1,
+                                     "Niveau %d - verrouille", level + 1);
+            }
         }
     }
 
-    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 430, makecol(220, 220, 220), -1,
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 470, makecol(220, 220, 220), -1,
+                         "Haut/bas ou gauche/droite pour choisir");
+    textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 495, makecol(220, 220, 220), -1,
                          "Entree pour lancer - Echap pour revenir");
 }
 
@@ -281,13 +400,15 @@ void draw_rules(BITMAP *buffer, const Star stars[STAR_COUNT])
     text_color = makecol(220, 220, 220);
     draw_background(buffer, stars, NULL);
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 110, makecol(255, 230, 120), -1, "REGLES");
-    textprintf_ex(buffer, font, 120, 180, text_color, -1, "- Deplace le vaisseau avec Q et D");
-    textprintf_ex(buffer, font, 120, 210, text_color, -1, "- Appuie sur espace pour tirer");
-    textprintf_ex(buffer, font, 120, 240, text_color, -1, "- Une bulle touchee se divise en deux plus petites");
-    textprintf_ex(buffer, font, 120, 270, text_color, -1, "- Si une bulle touche le joueur, la partie est perdue");
-    textprintf_ex(buffer, font, 120, 300, text_color, -1, "- Apres 2 divisions, une bulle touchee disparait");
-    textprintf_ex(buffer, font, 120, 330, text_color, -1, "- Apres 3 rebonds au sol, une bulle disparait sans rapporter de points");
-    textprintf_ex(buffer, font, 120, 360, text_color, -1, "- S'il n'y a plus de bulles, une nouvelle vague apparait");
+    textprintf_ex(buffer, font, 120, 165, text_color, -1, "- Deplace le vaisseau avec Q et D");
+    textprintf_ex(buffer, font, 120, 190, text_color, -1, "- Appuie sur espace pour tirer");
+    textprintf_ex(buffer, font, 120, 215, text_color, -1, "- Ramasse une capsule jaune au sol pour activer le tir large");
+    textprintf_ex(buffer, font, 120, 240, text_color, -1, "- Le tir large dure 5 secondes et utilise une barre de temps");
+    textprintf_ex(buffer, font, 120, 265, text_color, -1, "- Une bulle touchee se divise en deux plus petites");
+    textprintf_ex(buffer, font, 120, 290, text_color, -1, "- Si une bulle touche le joueur, la partie est perdue");
+    textprintf_ex(buffer, font, 120, 315, text_color, -1, "- Apres 2 divisions, une bulle touchee disparait");
+    textprintf_ex(buffer, font, 120, 340, text_color, -1, "- Apres 3 rebonds au sol, une bulle disparait sans rapporter de points");
+    textprintf_ex(buffer, font, 120, 365, text_color, -1, "- S'il n'y a plus de bulles, une nouvelle vague apparait");
     textprintf_ex(buffer, font, 120, 390, text_color, -1, "- Atteins le score objectif avant de gagner le niveau");
     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, 440, text_color, -1,
                          "Entree ou Echap pour revenir au menu");

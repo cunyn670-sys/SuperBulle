@@ -34,7 +34,8 @@ int handle_projectile_bubble_collisions(Projectile projectiles[MAX_PROJECTILES],
                 continue;
             }
 
-            if (rectangles_overlap(projectiles[i].x, projectiles[i].y, PROJECTILE_WIDTH, PROJECTILE_HEIGHT,
+            if (rectangles_overlap(projectiles[i].x, projectiles[i].y,
+                                   projectiles[i].width, projectiles[i].height,
                                    bubbles[j].x, bubbles[j].y, bubbles[j].width, bubbles[j].height))
             {
                 projectiles[i].active = 0;
@@ -51,8 +52,17 @@ int handle_projectile_bubble_collisions(Projectile projectiles[MAX_PROJECTILES],
 int player_hit_by_bubble(const Player *player, const Bubble bubbles[MAX_BUBBLES])
 {
     int i;
+    int hitbox_x;
+    int hitbox_y;
+    int hitbox_width;
+    int hitbox_height;
 
     /* La partie est perdue des qu'une bulle touche le vaisseau. */
+    hitbox_x = player->x + player->width / 5;
+    hitbox_y = player->y + player->height / 5;
+    hitbox_width = player->width - (player->width * 2) / 5;
+    hitbox_height = player->height - (player->height * 2) / 5;
+
     for (i = 0; i < MAX_BUBBLES; ++i)
     {
         if (!bubbles[i].active)
@@ -60,7 +70,7 @@ int player_hit_by_bubble(const Player *player, const Bubble bubbles[MAX_BUBBLES]
             continue;
         }
 
-        if (rectangles_overlap(player->x, player->y, player->width, player->height,
+        if (rectangles_overlap(hitbox_x, hitbox_y, hitbox_width, hitbox_height,
                                bubbles[i].x, bubbles[i].y, bubbles[i].width, bubbles[i].height))
         {
             return 1;

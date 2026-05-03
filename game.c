@@ -9,6 +9,7 @@
 #include "bubble.h"
 #include "collision.h"
 #include "level.h"
+#include "powerup.h"
 
 typedef enum
 {
@@ -46,16 +47,44 @@ static void initialisation_allegro(void)
     }
 }
 
+static BITMAP *load_bitmap_with_fallback(const char *primary_path, const char *fallback_path)
+{
+    BITMAP *bitmap;
+
+    bitmap = load_bitmap(primary_path, NULL);
+    if (bitmap == NULL && fallback_path != NULL)
+    {
+        bitmap = load_bitmap(fallback_path, NULL);
+    }
+
+    return bitmap;
+}
+
 static void load_level_backgrounds(BITMAP *backgrounds[TOTAL_LEVELS])
 {
     int i;
-    char filename[32];
+    char filename[64];
+    char fallback_filename[32];
 
     /* Charge un fond par niveau, avec un repli sur fond.bmp si besoin. */
     for (i = 0; i < TOTAL_LEVELS; ++i)
     {
-        uszprintf(filename, sizeof(filename), "fond%d.bmp", i + 1);
+        uszprintf(filename, sizeof(filename), "assets/fonds/fond%d.bmp", i + 1);
         backgrounds[i] = load_bitmap(filename, NULL);
+        if (backgrounds[i] == NULL)
+        {
+            uszprintf(filename, sizeof(filename), "assets/fonds/fond%d.bmp", i % LEVELS_PER_CHAPTER + 1);
+            backgrounds[i] = load_bitmap(filename, NULL);
+        }
+        if (backgrounds[i] == NULL)
+        {
+            uszprintf(fallback_filename, sizeof(fallback_filename), "fond%d.bmp", i % LEVELS_PER_CHAPTER + 1);
+            backgrounds[i] = load_bitmap(fallback_filename, NULL);
+        }
+        if (backgrounds[i] == NULL)
+        {
+            backgrounds[i] = load_bitmap("assets/fonds/fond_menu.bmp", NULL);
+        }
         if (backgrounds[i] == NULL)
         {
             backgrounds[i] = load_bitmap("fond.bmp", NULL);
@@ -64,9 +93,10 @@ static void load_level_backgrounds(BITMAP *backgrounds[TOTAL_LEVELS])
 }
 
 static void reset_game(Projectile projectiles[MAX_PROJECTILES], Bubble bubbles[MAX_BUBBLES],
-                       Player *player, const LevelConfig *level_config,
+                       PowerUp *powerup, Player *player, const LevelConfig *level_config,
                        int *previous_space_state, int *game_over, int *game_won,
-                       int *score, int *elapsed_frames)
+                       int *score, int *elapsed_frames,
+                       PowerUpType *active_powerup_type, int *powerup_frames_left)
 {
     /* Remet a zero tout l'etat d'une partie avant de lancer un niveau. */
     init_player(player, player->width, player->height);
@@ -75,8 +105,11 @@ static void reset_game(Projectile projectiles[MAX_PROJECTILES], Bubble bubbles[M
     *game_won = 0;
     *score = 0;
     *elapsed_frames = 0;
+    *active_powerup_type = POWERUP_NONE;
+    *powerup_frames_left = 0;
     init_projectiles(projectiles);
     init_bubbles(bubbles, level_config);
+    init_powerup(powerup);
 }
 
 void run_game(void)
@@ -84,14 +117,21 @@ void run_game(void)
     BITMAP *buffer;
     BITMAP *backgrounds[TOTAL_LEVELS];
     BITMAP *ship;
+    BITMAP *normal_projectile;
+    BITMAP *wide_projectile;
+    BITMAP *powerup_sprite;
+    BITMAP *planet_assets[PLANET_ASSET_COUNT];
     Star stars[STAR_COUNT];
     Projectile projectiles[MAX_PROJECTILES];
     Bubble bubbles[MAX_BUBBLES];
+    PowerUp powerup;
     Player player;
     int menu_selection;
     int previous_space_state;
     int previous_up_state;
     int previous_down_state;
+    int previous_left_state;
+    int previous_right_state;
     int previous_enter_state;
     int game_over;
     int game_won;
@@ -101,7 +141,11 @@ void run_game(void)
     int has_saved_game;
     int score;
     int elapsed_frames;
+    int powerup_frames_left;
+    int wide_shot_active;
     GameState state;
+    PowerUpType active_powerup_type;
+    PowerUpType collected_powerup;
     const LevelConfig *current_level_config;
     int i;
 
@@ -111,7 +155,13 @@ void run_game(void)
 
     buffer = create_bitmap(SCREEN_WIDTH, SCREEN_HEIGHT);
     load_level_backgrounds(backgrounds);
-    ship = load_bitmap("vaisseau.bmp", NULL);
+    ship = load_bitmap_with_fallback("assets/vaisseau/vaisseau.bmp", "vaisseau.bmp");
+    normal_projectile = load_bitmap("assets/projectiles/projectile_normal.bmp", NULL);
+    wide_projectile = load_bitmap("assets/projectiles/projectile_large.bmp", NULL);
+    powerup_sprite = load_bitmap("assets/items/tir_large.bmp", NULL);
+    planet_assets[0] = load_bitmap("assets/planetes/planete_rouge.bmp", NULL);
+    planet_assets[1] = load_bitmap("assets/planetes/planete_bleue.bmp", NULL);
+    planet_assets[2] = load_bitmap("assets/planetes/planete_violette.bmp", NULL);
 
     if (buffer == NULL)
     {
@@ -125,6 +175,8 @@ void run_game(void)
     previous_space_state = 0;
     previous_up_state = 0;
     previous_down_state = 0;
+    previous_left_state = 0;
+    previous_right_state = 0;
     previous_enter_state = 0;
     game_over = 0;
     game_won = 0;
@@ -134,12 +186,16 @@ void run_game(void)
     has_saved_game = 0;
     score = 0;
     elapsed_frames = 0;
+    powerup_frames_left = 0;
+    wide_shot_active = 0;
     state = STATE_MENU;
+    active_powerup_type = POWERUP_NONE;
     current_level_config = get_level_config(selected_level);
 
     init_stars(stars);
     init_projectiles(projectiles);
     init_bubbles(bubbles, current_level_config);
+    init_powerup(&powerup);
 
     /* Boucle principale : on lit les entrees, on met a jour le jeu puis on dessine. */
     while (!done)
@@ -169,8 +225,9 @@ void run_game(void)
                 if (menu_selection == MENU_NEW_GAME)
                 {
                     current_level_config = get_level_config(selected_level);
-                    reset_game(projectiles, bubbles, &player, current_level_config,
-                               &previous_space_state, &game_over, &game_won, &score, &elapsed_frames);
+                    reset_game(projectiles, bubbles, &powerup, &player, current_level_config,
+                               &previous_space_state, &game_over, &game_won, &score, &elapsed_frames,
+                               &active_powerup_type, &powerup_frames_left);
                     has_saved_game = 1;
                     state = STATE_PLAYING;
                 }
@@ -214,11 +271,28 @@ void run_game(void)
                     selected_level = 0;
                 }
             }
+            if (key[KEY_LEFT] && !previous_left_state)
+            {
+                selected_level -= LEVELS_PER_CHAPTER;
+                if (selected_level < 0)
+                {
+                    selected_level += get_level_count();
+                }
+            }
+            if (key[KEY_RIGHT] && !previous_right_state)
+            {
+                selected_level += LEVELS_PER_CHAPTER;
+                if (selected_level >= get_level_count())
+                {
+                    selected_level -= get_level_count();
+                }
+            }
             if ((key[KEY_ENTER] && !previous_enter_state) && selected_level < unlocked_level_count)
             {
                 current_level_config = get_level_config(selected_level);
-                reset_game(projectiles, bubbles, &player, current_level_config,
-                           &previous_space_state, &game_over, &game_won, &score, &elapsed_frames);
+                reset_game(projectiles, bubbles, &powerup, &player, current_level_config,
+                           &previous_space_state, &game_over, &game_won, &score, &elapsed_frames,
+                           &active_powerup_type, &powerup_frames_left);
                 has_saved_game = 1;
                 state = STATE_PLAYING;
             }
@@ -258,9 +332,30 @@ void run_game(void)
                 }
                 clamp_player(&player);
 
+                if (!game_over && !game_won)
+                {
+                    if (powerup_frames_left > 0)
+                    {
+                        powerup_frames_left--;
+                        if (powerup_frames_left <= 0)
+                        {
+                            active_powerup_type = POWERUP_NONE;
+                        }
+                    }
+
+                    update_powerup(&powerup);
+                    collected_powerup = collect_powerup(&powerup, &player);
+                    if (collected_powerup != POWERUP_NONE)
+                    {
+                        active_powerup_type = collected_powerup;
+                        powerup_frames_left = POWERUP_DURATION_FRAMES;
+                    }
+                }
+
+                wide_shot_active = active_powerup_type == POWERUP_WIDE_SHOT && powerup_frames_left > 0;
                 if (!game_over && !game_won && key[KEY_SPACE] && !previous_space_state)
                 {
-                    fire_projectile(projectiles, player.x, player.width, player.y);
+                    fire_projectile(projectiles, player.x, player.width, player.y, wide_shot_active);
                 }
                 previous_space_state = key[KEY_SPACE];
 
@@ -299,13 +394,16 @@ void run_game(void)
 
                 /* Affichage de la scene de jeu et des informations utiles au joueur. */
                 draw_background(buffer, stars, backgrounds[selected_level]);
-                draw_bubbles(buffer, bubbles);
-                draw_projectiles(buffer, projectiles);
+                draw_bubbles(buffer, bubbles, planet_assets);
+                draw_powerup(buffer, &powerup, powerup_sprite);
+                draw_projectiles(buffer, projectiles, normal_projectile, wide_projectile);
                 draw_ship(buffer, ship, &player);
                 textprintf_ex(buffer, font, 10, 10, makecol(255, 255, 255), -1,
                               "Q/D pour bouger - Espace pour tirer - Echap pour menu");
                 textprintf_ex(buffer, font, 10, 28, makecol(255, 255, 255), -1,
-                              "Niveau : %d / %d", selected_level + 1, TOTAL_LEVELS);
+                              "Chapitre %d - niveau %d / %d",
+                              get_level_chapter(selected_level),
+                              get_level_number_in_chapter(selected_level), TOTAL_LEVELS);
                 textprintf_ex(buffer, font, 10, 46, makecol(255, 255, 255), -1,
                               "Score : %d / %d", score, current_level_config->target_score);
                 textprintf_ex(buffer, font, 10, 64, makecol(255, 255, 255), -1,
@@ -314,6 +412,7 @@ void run_game(void)
                               "Objectif : atteindre %d points", current_level_config->target_score);
                 textprintf_ex(buffer, font, 10, 100, makecol(255, 255, 255), -1,
                               "Bulles restantes : %d", count_active_bubbles(bubbles));
+                draw_powerup_timer(buffer, active_powerup_type, powerup_frames_left);
                 if (game_over)
                 {
                     textprintf_centre_ex(buffer, font, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2,
@@ -371,6 +470,8 @@ void run_game(void)
         blit(buffer, screen, 0, 0, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
         previous_up_state = key[KEY_UP];
         previous_down_state = key[KEY_DOWN];
+        previous_left_state = key[KEY_LEFT];
+        previous_right_state = key[KEY_RIGHT];
         previous_enter_state = key[KEY_ENTER];
         rest(16);
     }
@@ -379,6 +480,25 @@ void run_game(void)
     if (ship != NULL)
     {
         destroy_bitmap(ship);
+    }
+    if (normal_projectile != NULL)
+    {
+        destroy_bitmap(normal_projectile);
+    }
+    if (wide_projectile != NULL)
+    {
+        destroy_bitmap(wide_projectile);
+    }
+    if (powerup_sprite != NULL)
+    {
+        destroy_bitmap(powerup_sprite);
+    }
+    for (i = 0; i < PLANET_ASSET_COUNT; ++i)
+    {
+        if (planet_assets[i] != NULL)
+        {
+            destroy_bitmap(planet_assets[i]);
+        }
     }
     for (i = 0; i < TOTAL_LEVELS; ++i)
     {

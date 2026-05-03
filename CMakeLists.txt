@@ -12,6 +12,8 @@ add_executable(Super_Bulle main.c
         bubble.h
         projectile.c
         projectile.h
+        powerup.c
+        powerup.h
         collision.c
         collision.h
         level.c
@@ -34,6 +36,10 @@ file(COPY
         ${CMAKE_SOURCE_DIR}/fond3.bmp
         ${CMAKE_SOURCE_DIR}/fond4.bmp
         ${CMAKE_SOURCE_DIR}/fond5.bmp
+        DESTINATION ${CMAKE_BINARY_DIR})
+
+file(COPY
+        ${CMAKE_SOURCE_DIR}/assets
         DESTINATION ${CMAKE_BINARY_DIR})
 
 target_link_libraries(${PROJECT_NAME} mingw32 alleg44)

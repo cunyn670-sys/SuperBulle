@@ -27,7 +27,10 @@ static int find_free_bubble_slot(Bubble bubbles[MAX_BUBBLES])
 void init_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
 {
     int i;
-    int spacing;
+    int j;
+    int candidate_x;
+    int overlap;
+    int attempts;
 
     /* Reinitialise completement le tableau avant de creer une nouvelle vague. */
     for (i = 0; i < MAX_BUBBLES; ++i)
@@ -39,21 +42,34 @@ void init_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
         bubbles[i].y = 0;
     }
 
-    spacing = config->bubble_count > 1 ? (SCREEN_WIDTH - 160) / (config->bubble_count - 1) : 0;
-
     /* Cree uniquement le nombre de bulles prevu par le niveau. */
     for (i = 0; i < config->bubble_count; ++i)
     {
         bubbles[i].width = config->min_size + rand() % (config->max_size - config->min_size + 1);
         bubbles[i].height = bubbles[i].width;
-        if (config->bubble_count == 1)
+
+        overlap = 1;
+        attempts = 0;
+        while (overlap && attempts < 80)
         {
-            bubbles[i].x = (SCREEN_WIDTH - bubbles[i].width) / 2;
+            overlap = 0;
+            attempts++;
+            candidate_x = rand() % (SCREEN_WIDTH - bubbles[i].width);
+            for (j = 0; j < i; ++j)
+            {
+                if (abs(candidate_x - bubbles[j].x) < bubbles[i].width + 30)
+                {
+                    overlap = 1;
+                    break;
+                }
+            }
         }
-        else
+        if (overlap)
         {
-            bubbles[i].x = 80 + i * spacing - bubbles[i].width / 2;
+            candidate_x = (i + 1) * SCREEN_WIDTH / (config->bubble_count + 1) - bubbles[i].width / 2;
         }
+
+        bubbles[i].x = candidate_x;
         bubbles[i].y = 70 + (i % 2) * 60;
         bubbles[i].dx = (rand() % 2 == 0 ? 1 : -1) * random_horizontal_speed(config);
         bubbles[i].dy = -(config->bounce_strength - (rand() % 3));
@@ -195,6 +211,15 @@ void split_bubble(Bubble bubbles[MAX_BUBBLES], int bubble_index, const LevelConf
     bubble->dy = -(config->bounce_strength - (bubble->split_count + 1) * 2);
     bubble->split_count++;
     bubble->floor_bounce_count = 0;
+
+    if (bubbles[new_index].x > SCREEN_WIDTH - bubbles[new_index].width)
+    {
+        bubbles[new_index].x = SCREEN_WIDTH - bubbles[new_index].width;
+    }
+    if (bubble->x < 0)
+    {
+        bubble->x = 0;
+    }
 }
 
 int count_active_bubbles(const Bubble bubbles[MAX_BUBBLES])
