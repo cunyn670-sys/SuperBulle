@@ -3,6 +3,7 @@
 #include "player.h"
 #include "projectile.h"
 #include "bubble.h"
+#include "effects.h"
 
 int rectangles_overlap(int x1, int y1, int w1, int h1, int x2, int y2, int w2, int h2)
 {
@@ -11,7 +12,7 @@ int rectangles_overlap(int x1, int y1, int w1, int h1, int x2, int y2, int w2, i
 }
 
 int handle_projectile_bubble_collisions(Projectile projectiles[MAX_PROJECTILES], Bubble bubbles[MAX_BUBBLES],
-                                        const LevelConfig *config)
+                                        const LevelConfig *config, Effect effects[MAX_EFFECTS])
 {
     int i;
     int j;
@@ -39,6 +40,10 @@ int handle_projectile_bubble_collisions(Projectile projectiles[MAX_PROJECTILES],
                                    bubbles[j].x, bubbles[j].y, bubbles[j].width, bubbles[j].height))
             {
                 projectiles[i].active = 0;
+                spawn_effect(effects,
+                             bubbles[j].x + bubbles[j].width / 2,
+                             bubbles[j].y + bubbles[j].height / 2,
+                             bubbles[j].width + 34);
                 split_bubble(bubbles, j, config);
                 score_gained += 10;
                 break;

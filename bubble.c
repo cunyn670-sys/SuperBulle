@@ -27,10 +27,6 @@ static int find_free_bubble_slot(Bubble bubbles[MAX_BUBBLES])
 void init_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
 {
     int i;
-    int j;
-    int candidate_x;
-    int overlap;
-    int attempts;
 
     /* Reinitialise completement le tableau avant de creer une nouvelle vague. */
     for (i = 0; i < MAX_BUBBLES; ++i)
@@ -45,47 +41,73 @@ void init_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
     /* Cree uniquement le nombre de bulles prevu par le niveau. */
     for (i = 0; i < config->bubble_count; ++i)
     {
-        bubbles[i].width = config->min_size + rand() % (config->max_size - config->min_size + 1);
-        bubbles[i].height = bubbles[i].width;
+        spawn_wave_bubble(bubbles, config, i);
+    }
+}
 
-        overlap = 1;
-        attempts = 0;
-        while (overlap && attempts < 80)
+int spawn_wave_bubble(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config, int wave_index)
+{
+    int i;
+    int slot;
+    int candidate_x;
+    int overlap;
+    int attempts;
+    int size;
+
+    slot = find_free_bubble_slot(bubbles);
+    if (slot == -1)
+    {
+        return 0;
+    }
+
+    size = config->min_size + rand() % (config->max_size - config->min_size + 1);
+    bubbles[slot].width = size;
+    bubbles[slot].height = size;
+
+    overlap = 1;
+    attempts = 0;
+    while (overlap && attempts < 80)
+    {
+        overlap = 0;
+        attempts++;
+        candidate_x = rand() % (PLAYFIELD_WIDTH - bubbles[slot].width);
+        for (i = 0; i < MAX_BUBBLES; ++i)
         {
-            overlap = 0;
-            attempts++;
-            candidate_x = rand() % (SCREEN_WIDTH - bubbles[i].width);
-            for (j = 0; j < i; ++j)
+            if (!bubbles[i].active)
             {
-                if (abs(candidate_x - bubbles[j].x) < bubbles[i].width + 30)
-                {
-                    overlap = 1;
-                    break;
-                }
+                continue;
+            }
+            if (abs(candidate_x - bubbles[i].x) < bubbles[slot].width + 42)
+            {
+                overlap = 1;
+                break;
             }
         }
-        if (overlap)
-        {
-            candidate_x = (i + 1) * SCREEN_WIDTH / (config->bubble_count + 1) - bubbles[i].width / 2;
-        }
-
-        bubbles[i].x = candidate_x;
-        bubbles[i].y = 70 + (i % 2) * 60;
-        bubbles[i].dx = (rand() % 2 == 0 ? 1 : -1) * random_horizontal_speed(config);
-        bubbles[i].dy = -(config->bounce_strength - (rand() % 3));
-        bubbles[i].split_count = 0;
-        bubbles[i].floor_bounce_count = 0;
-        bubbles[i].active = 1;
-
-        if (bubbles[i].x < 0)
-        {
-            bubbles[i].x = 0;
-        }
-        if (bubbles[i].x > SCREEN_WIDTH - bubbles[i].width)
-        {
-            bubbles[i].x = SCREEN_WIDTH - bubbles[i].width;
-        }
     }
+    if (overlap)
+    {
+        candidate_x = ((wave_index % config->bubble_count) + 1) * PLAYFIELD_WIDTH
+                      / (config->bubble_count + 1) - bubbles[slot].width / 2;
+    }
+
+    bubbles[slot].x = candidate_x;
+    bubbles[slot].y = 55 + (wave_index % 3) * 42;
+    bubbles[slot].dx = (rand() % 2 == 0 ? 1 : -1) * random_horizontal_speed(config);
+    bubbles[slot].dy = -(config->bounce_strength - (rand() % 3));
+    bubbles[slot].split_count = 0;
+    bubbles[slot].floor_bounce_count = 0;
+    bubbles[slot].active = 1;
+
+    if (bubbles[slot].x < 0)
+    {
+        bubbles[slot].x = 0;
+    }
+    if (bubbles[slot].x > PLAYFIELD_WIDTH - bubbles[slot].width)
+    {
+        bubbles[slot].x = PLAYFIELD_WIDTH - bubbles[slot].width;
+    }
+
+    return 1;
 }
 
 void update_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
@@ -102,7 +124,7 @@ void update_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config)
             continue;
         }
 
-        max_x = SCREEN_WIDTH - bubbles[i].width;
+        max_x = PLAYFIELD_WIDTH - bubbles[i].width;
         max_y = SCREEN_HEIGHT - bubbles[i].height;
 
         bubbles[i].x += bubbles[i].dx;
@@ -212,9 +234,9 @@ void split_bubble(Bubble bubbles[MAX_BUBBLES], int bubble_index, const LevelConf
     bubble->split_count++;
     bubble->floor_bounce_count = 0;
 
-    if (bubbles[new_index].x > SCREEN_WIDTH - bubbles[new_index].width)
+    if (bubbles[new_index].x > PLAYFIELD_WIDTH - bubbles[new_index].width)
     {
-        bubbles[new_index].x = SCREEN_WIDTH - bubbles[new_index].width;
+        bubbles[new_index].x = PLAYFIELD_WIDTH - bubbles[new_index].width;
     }
     if (bubble->x < 0)
     {

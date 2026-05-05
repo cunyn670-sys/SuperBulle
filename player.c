@@ -6,7 +6,7 @@ void init_player(Player *player, int width, int height)
     /* Place le vaisseau au centre en bas de l'ecran. */
     player->width = width;
     player->height = height;
-    player->x = (SCREEN_WIDTH - width) / 2;
+    player->x = (PLAYFIELD_WIDTH - width) / 2;
     player->y = SCREEN_HEIGHT - 90;
 }
 
@@ -29,8 +29,8 @@ void clamp_player(Player *player)
     {
         player->x = 0;
     }
-    if (player->x > SCREEN_WIDTH - player->width)
+    if (player->x > PLAYFIELD_WIDTH - player->width)
     {
-        player->x = SCREEN_WIDTH - player->width;
+        player->x = PLAYFIELD_WIDTH - player->width;
     }
 }

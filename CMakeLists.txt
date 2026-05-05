@@ -14,6 +14,12 @@ add_executable(Super_Bulle main.c
         projectile.h
         powerup.c
         powerup.h
+        boss.c
+        boss.h
+        laser.c
+        laser.h
+        effects.c
+        effects.h
         collision.c
         collision.h
         level.c
@@ -29,17 +35,12 @@ add_executable(Super_Bulle main.c
         config.h)
 
 file(COPY
-        ${CMAKE_SOURCE_DIR}/vaisseau.bmp
-        ${CMAKE_SOURCE_DIR}/fond.bmp
-        ${CMAKE_SOURCE_DIR}/fond1.bmp
-        ${CMAKE_SOURCE_DIR}/fond2.bmp
-        ${CMAKE_SOURCE_DIR}/fond3.bmp
-        ${CMAKE_SOURCE_DIR}/fond4.bmp
-        ${CMAKE_SOURCE_DIR}/fond5.bmp
-        DESTINATION ${CMAKE_BINARY_DIR})
-
-file(COPY
         ${CMAKE_SOURCE_DIR}/assets
         DESTINATION ${CMAKE_BINARY_DIR})
+
+add_custom_command(TARGET Super_Bulle POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_SOURCE_DIR}/assets
+        $<TARGET_FILE_DIR:Super_Bulle>/assets)
 
 target_link_libraries(${PROJECT_NAME} mingw32 alleg44)

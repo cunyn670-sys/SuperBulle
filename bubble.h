@@ -18,6 +18,7 @@ typedef struct
 } Bubble;
 
 void init_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config);
+int spawn_wave_bubble(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config, int wave_index);
 void update_bubbles(Bubble bubbles[MAX_BUBBLES], const LevelConfig *config);
 void split_bubble(Bubble bubbles[MAX_BUBBLES], int bubble_index, const LevelConfig *config);
 int count_active_bubbles(const Bubble bubbles[MAX_BUBBLES]);
